@@ -1,0 +1,90 @@
+/* App-Box fürs Handy: dieselben Farben wie die App-Box am PC */
+:root {
+  --bg: #0B1022; --karte: #141D3B; --hell: #1B2750; --hover: #24336A; --linie: #24315E; --feld: #0F1630;
+  --text: #EEF2FF; --matt: #9DABD3; --cyan: #4CC9FF; --rot: #FF9CA3; --gruen: #7FE0B4;
+  --blau: #2F6BFF; --lila: #8B5CF6;
+  --oben: env(safe-area-inset-top, 0px); --unten: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 15px/1.45 -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; min-height: 100vh; overscroll-behavior-y: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.lade { padding: 40vh 20px 0; text-align: center; color: var(--matt); }
+
+/* Grundgerüst */
+.seite { padding: calc(var(--oben) + 18px) 16px calc(var(--unten) + 96px); max-width: 640px; margin: 0 auto; }
+.kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+h1 { font-size: 24px; font-weight: 650; margin: 0; }
+h2 { font-size: 13px; font-weight: 600; color: var(--matt); text-transform: uppercase; letter-spacing: .06em; margin: 22px 0 8px; }
+.klein { font-size: 12.5px; color: var(--matt); }
+.fehler { color: var(--rot); font-size: 13.5px; margin: 8px 0; min-height: 1em; }
+.hinweis { color: var(--gruen); font-size: 13.5px; margin: 8px 0; }
+
+.karte { background: var(--karte); border-radius: 16px; padding: 12px 14px; margin-bottom: 9px; }
+.zeile { display: flex; align-items: center; gap: 12px; }
+.zeile > .mitte { flex: 1; min-width: 0; }
+.name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leer { text-align: center; color: var(--matt); padding: 36px 10px; }
+
+/* Knöpfe und Felder */
+.knopf { border: 0; border-radius: 12px; padding: 10px 14px; background: var(--hell); font-weight: 600; cursor: pointer; }
+.knopf:active { background: var(--hover); }
+.knopf.haupt { background: linear-gradient(90deg, var(--blau), var(--lila)); color: #fff; }
+.knopf.breit { width: 100%; padding: 13px; }
+.knopf.klein { padding: 6px 10px; font-size: 13px; }
+.knopf.rot { color: var(--rot); }
+.knopf:disabled { opacity: .5; }
+.link { background: none; border: 0; color: var(--cyan); padding: 8px 0; cursor: pointer; font-weight: 600; }
+label.feld { display: block; margin: 12px 0 0; }
+label.feld > span { display: block; font-size: 12.5px; color: var(--matt); margin-bottom: 5px; }
+input[type=text], input[type=password], input[type=search], input[type=number], select, textarea {
+  width: 100%; background: var(--feld); border: 1px solid var(--linie); border-radius: 12px; padding: 11px 12px; outline: none; font-size: 16px;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
+textarea { min-height: 80px; resize: vertical; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+.chip { border: 1px solid var(--linie); background: transparent; border-radius: 999px; padding: 6px 12px; font-size: 13.5px; color: var(--matt); cursor: pointer; }
+.chip.an { background: var(--hell); color: var(--cyan); border-color: var(--hell); }
+.haken { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
+
+/* Anmelden */
+.anmelden { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: calc(var(--oben) + 20px) 22px calc(var(--unten) + 20px); max-width: 440px; margin: 0 auto; }
+.logo { width: 84px; height: 84px; border-radius: 22px; display: block; margin: 0 auto 14px; }
+.anmelden h1 { text-align: center; }
+.anmelden .unter { text-align: center; color: var(--matt); margin: 4px 0 18px; }
+
+/* Bilder und Abzeichen */
+.ring { width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--matt); flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.ikon { width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 18px; background: var(--hell); overflow: hidden; }
+.ikon img { width: 100%; height: 100%; object-fit: cover; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff; }
+.marke { display: inline-block; border-radius: 8px; padding: 2px 8px; font-size: 11.5px; font-weight: 600; }
+.marke.owner { background: #4B3A0A; color: #FFD978; }
+.marke.admin { background: #3A2E78; color: #D6CBFF; }
+.marke.member { background: #22305F; color: #C9D6FF; }
+.marke.erfuellt { background: #0F3D2E; color: var(--gruen); }
+.marke.mod { background: #3A2E10; color: #FFD978; }
+.marke.pc { background: var(--hell); color: var(--matt); }
+
+/* Herz */
+.herz { border: 0; background: none; color: var(--matt); display: flex; flex-direction: column; align-items: center; font-size: 12px; cursor: pointer; padding: 2px 4px; min-width: 40px; }
+.herz b { font-size: 22px; line-height: 1; }
+.herz.an { color: #FF6B9A; }
+
+/* Untere Leiste */
+nav.leiste { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(11, 16, 34, .96); border-top: 1px solid var(--linie);
+  display: flex; justify-content: space-around; padding: 6px 4px calc(var(--unten) + 6px); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+nav.leiste button { flex: 1; border: 0; background: none; color: var(--matt); font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; cursor: pointer; }
+nav.leiste button .sym { font-size: 21px; line-height: 1.1; }
+nav.leiste button.an { color: var(--cyan); }
+
+/* Kopfkarte „Neu“ */
+.gruss { background: linear-gradient(120deg, #13307A, #3B1D86); border-radius: 18px; padding: 16px; margin-bottom: 6px; }
+.gruss .klein { color: #D5DEFF; }
+
+/* Einblendung unten */
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--unten) + 78px); background: #1F2B57; border: 1px solid var(--linie); border-radius: 14px;
+  padding: 12px 14px; text-align: center; z-index: 9; animation: rein .2s ease-out; }
+@keyframes rein { from { opacity: 0; transform: translateY(8px); } }
+
+.verbergen { display: none !important; }
