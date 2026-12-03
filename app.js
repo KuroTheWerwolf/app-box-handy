@@ -6,7 +6,6 @@
 (() => {
   const C = window.APPBOX;
   const STUFEN = ["Auto", "Easy", "Normal", "Hard", "Harder", "Insane", "Easy Demon", "Medium Demon", "Hard Demon", "Insane Demon", "Extreme Demon"];
-  const NEON = ["#B8D4F0", "#18D8FF", "#5CFF3D", "#FFE93B", "#FF9A1F", "#FF3DB0", "#B69BFF", "#D84DFF", "#FF4A55", "#E0287A", "#FF1633"];
   const AVATAR = ["#2F6BFF", "#8B5CF6", "#0F8F72", "#B4541A", "#B83280", "#2B7A9E"];
   const EXTRAS = [["op", "ohne Practice"], ["240", "240 FPS"], ["360", "360 FPS"], ["coins", "mit Coins"]];
   const KATEGORIEN = [["spiele", "Spiele"], ["werkzeug", "Werkzeug"], ["gd", "Geometry Dash"], ["sonst", "Sonstiges"]];
@@ -118,10 +117,11 @@
     return a;
   }
 
+  // Schwierigkeit als Bild wie in der App-Box am PC; ohne bekannte Stufe ein leerer Ring
+  const BILDER = ["auto", "easy", "normal", "hard", "harder", "insane", "easy_demon", "medium_demon", "hard_demon", "insane_demon", "extreme_demon"];
   function ring(stufe) {
-    const r = el("div", { class: "ring", "aria-hidden": "true" });
-    r.style.borderColor = stufe >= 0 && stufe < NEON.length ? NEON[stufe] : "var(--matt)";
-    return r;
+    if (stufe >= 0 && stufe < BILDER.length) return el("img", { class: "stufe", src: "stufen/" + BILDER[stufe] + ".png", alt: STUFEN[stufe], width: 40, height: 40 });
+    return el("div", { class: "ring", "aria-hidden": "true" });
   }
 
   // ---- Server ----
