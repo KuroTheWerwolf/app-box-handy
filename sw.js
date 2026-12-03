@@ -1,6 +1,6 @@
 // Hält die App-Dateien für den schnellen Start bereit. Daten aus der Datenbank werden nie zwischengespeichert.
 // Bei jeder neuen Version STAND hochzählen, dann holen sich alle Handys die neuen Dateien.
-const STAND = "appbox-handy-1";
+const STAND = "appbox-handy-2";
 const DATEIEN = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

@@ -17,6 +17,54 @@
   };
   let access = null, refresh = speicher("ab_refresh"), erneuerung = null;
 
+  // ---- Als App installieren ----
+  // Android/Chrome meldet mit „beforeinstallprompt“, dass es installieren kann; dann öffnet der Knopf direkt das Fenster.
+  // Das iPhone kennt das nicht: Dort zeigt der Knopf, wie es über „Teilen“ → „Zum Home-Bildschirm“ geht.
+  let installEreignis = null;
+  // Nur in der App neu zeichnen: auf der Anmeldeseite würde das Neuzeichnen schon Getipptes löschen
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEreignis = e; if (s.ansicht === "app") zeichnen(); });
+  window.addEventListener("appinstalled", () => { installEreignis = null; s.installiert = true; s.anleitung = null; zeichnen(); toast("App-Box ist jetzt auf deinem Startbildschirm."); });
+
+  const istIPhone = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const istAndroid = () => /Android/i.test(navigator.userAgent);
+  const installiert = () => s.installiert || navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+
+  async function installieren() {
+    if (installEreignis) {
+      const e = installEreignis;
+      installEreignis = null;
+      e.prompt();
+      try { const w = await e.userChoice; if (w && w.outcome === "accepted") s.installiert = true; } catch (x) { /* abgebrochen */ }
+      zeichnen();
+      return;
+    }
+    s.anleitung = istIPhone() ? "iphone" : "android";
+    zeichnen();
+  }
+
+  function installKarte() {
+    if (installiert() || (!installEreignis && !istIPhone() && !istAndroid())) return null;
+    return el("div", { class: "karte zeile installieren" },
+      el("div", { class: "ikon", "aria-hidden": "true" }, "⬇"),
+      el("div", { class: "mitte" }, el("div", { class: "name" }, "Als App installieren"), el("div", { class: "klein" }, "Symbol auf den Startbildschirm")),
+      el("button", { class: "knopf haupt klein", onclick: installieren }, "Installieren"));
+  }
+
+  function anleitung() {
+    if (!s.anleitung) return null;
+    const iphone = s.anleitung === "iphone";
+    const schritte = iphone
+      ? [["Unten auf ", el("b", null, "Teilen"), " tippen (Viereck mit Pfeil nach oben)"], [el("b", null, "Zum Home-Bildschirm"), " wählen (eventuell etwas nach unten wischen)"], ["Oben rechts auf ", el("b", null, "Hinzufügen"), " tippen"]]
+      : [["Oben rechts auf ", el("b", null, "⋮"), " tippen"], [el("b", null, "App installieren"), " oder ", el("b", null, "Zum Startbildschirm hinzufügen"), " wählen"], [el("b", null, "Installieren"), " bestätigen"]];
+    return el("div", { class: "anleitung-hinter", onclick: ev => { if (ev.target === ev.currentTarget) { s.anleitung = null; zeichnen(); } } },
+      el("div", { class: "anleitung" + (iphone ? " unten" : " oben"), role: "dialog", "aria-label": "So kommt die App auf den Startbildschirm" },
+        el("div", { class: "name" }, iphone ? "So kommt die App aufs iPhone" : "So kommt die App aufs Handy"),
+        el("ol", null, schritte.map(t => el("li", null, t))),
+        iphone ? el("p", { class: "klein" }, "Das geht nur in Safari. Öffne den Link sonst zuerst dort.") : null,
+        el("button", { class: "knopf haupt breit", onclick: () => { s.anleitung = null; zeichnen(); } }, "Verstanden")),
+      el("div", { class: "pfeil " + (iphone ? "unten" : "oben"), "aria-hidden": "true" }, iphone ? "↓" : "↑"));
+  }
+
   // ---- Kleinigkeiten ----
 
   function speicher(k, v) {
@@ -277,6 +325,8 @@
     const app = document.getElementById("app");
     const scroll = window.scrollY;
     app.replaceChildren(s.ansicht === "app" ? hauptansicht() : s.ansicht === "fehler" ? fehleransicht() : anmeldeansicht());
+    const a = anleitung();
+    if (a) app.append(a);
     if (s.ansicht === "app") window.scrollTo(0, scroll);
   }
 
@@ -335,6 +385,7 @@
       el("img", { class: "logo", src: "icon-192.png", alt: "" }),
       el("h1", null, "App-Box"),
       el("p", { class: "unter" }, "Apps von Freunden für Freunde"),
+      installKarte(),
       form,
       el("button", { class: "link", onclick: () => { s.ansicht = reg ? "anmelden" : "registrieren"; zeichnen(); } },
         reg ? "Ich habe schon ein Konto" : "Ich habe einen Einladungscode"));
@@ -364,6 +415,7 @@
     const erfuellt = s.wuensche.filter(w => w.erledigt).sort((a, b) => b.erledigt - a.erledigt).slice(0, 3);
     return el("div", null,
       kopf("Neu"),
+      installKarte(),
       el("div", { class: "gruss" },
         el("div", { style: { fontSize: "19px", fontWeight: "650" } }, "Hallo " + (s.ich.name || s.ich.username)),
         el("div", { class: "klein" }, s.apps.length + " Apps · " + s.replays.length + " Replays · " + offen + " offene Wünsche")),
