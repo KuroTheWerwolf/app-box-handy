@@ -223,6 +223,10 @@
     return d;
   }
 
+  // Mods, deren Datei auch Android und iPhone enthält (am 05.12.2026 in den Release-Dateien nachgesehen).
+  // Eine neue Handy-Mod hier eintragen, sonst bekommt sie am Handy keinen Download.
+  const HANDY_MODS = ["kuro.appbox-gd", "kuro.werwolfs-replay"];
+
   async function appLesen(z, v) {
     let m;
     try { m = JSON.parse(z.manifest); } catch (e) { return null; }
@@ -233,7 +237,10 @@
     if (!/^[0-9A-F]{64}$/.test(m.sha256 || "") || !(m.groesse > 0) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(exe|msi|geode)$/i.test(m.datei || "")) return null;
     const mod = /\.geode$/i.test(m.datei);
     if (mod !== !!m.mod) return null;
-    return { id: z.id, owner: z.owner, name: m.name, version: m.version, neu: m.neu || "", datum: m.datum || "", icon: m.icon || "", farbe: m.farbe | 0, mod, uploader: e.name };
+    // Download-Adresse nur, wenn sie genau wie in der PC-App-Box aussieht (GitHub-Release)
+    const url = /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/releases\/download\/[^\/?#]+\/[^\/?#]+$/.test(m.url || "") ? m.url : "";
+    return { id: z.id, owner: z.owner, name: m.name, version: m.version, neu: m.neu || "", datum: m.datum || "", icon: m.icon || "", farbe: m.farbe | 0, mod, uploader: e.name,
+      url, datei: m.datei, groesse: m.groesse, sha: m.sha256, handy: mod && HANDY_MODS.includes(m.mod) };
   }
 
   async function replayLesen(z, v) {
@@ -482,10 +489,43 @@
     const ikon = el("div", { class: "ab-diff ab-diff--sm", style: { borderRadius: "10px", overflow: "hidden", background: "var(--card-hover)" } });
     if (a.icon && /^[A-Za-z0-9+/=]+$/.test(a.icon)) ikon.append(el("img", { src: "data:image/png;base64," + a.icon, alt: "", style: { width: "100%", height: "100%", objectFit: "cover", filter: "none" } }));
     else ikon.append(el("b", null, a.name.slice(0, 1)));
-    return el("div", { class: "ab-card ab-wish", style: { cursor: "default" } }, ikon,
+    // GD-Mods lassen sich auch am Handy laden (die Mods enthalten Android und iPhone), Windows-Apps nur am PC
+    const laden = a.handy && a.url;
+    const oeffnen = () => { s.sheet = { art: "app", a }; zeichnen(); appPruefen(a); };
+    return el("div", { class: "ab-card ab-wish", style: { cursor: laden ? "pointer" : "default" }, role: laden ? "button" : null, tabindex: laden ? "0" : null,
+      onclick: laden ? oeffnen : null, onkeydown: laden ? (ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); oeffnen(); } }) : null }, ikon,
       el("div", { class: "ab-wish__body" }, el("span", { class: "ab-wish__title" }, a.name + " " + a.version),
-        el("div", { class: "ab-wish__sub" }, (a.neu ? a.neu + " · " : "") + "von " + a.uploader)),
+        el("div", { class: "ab-wish__sub" }, (a.neu ? a.neu + " · " : "") + "von " + a.uploader),
+        laden ? el("div", { class: "ab-wish__sub", style: { color: "var(--primary-text)" } }, sym("download", 12), " Auch fürs Handy") : null),
       badge(a.mod ? "GD-Mod" : "Windows", a.mod ? "progress" : ""));
+  }
+
+  // Der Browser darf die Datei selbst nicht lesen (GitHub erlaubt das nicht). Er fragt GitHub nach der Prüfsumme der Datei
+  // und vergleicht sie mit der unterschriebenen. Erst wenn beides passt, gibt es den Download-Knopf.
+  const appPruefung = new Map(); // id -> { stand: "laeuft" | "ok" | "falsch" | "fehler", text }
+  async function appPruefen(a) {
+    const alt = appPruefung.get(a.id);
+    if (alt && alt.sha === a.sha && (alt.stand === "ok" || alt.stand === "laeuft")) return;
+    appPruefung.set(a.id, { stand: "laeuft", sha: a.sha });
+    let erg;
+    try {
+      const t = a.url.split("/"); // https: '' github.com owner repo releases download tag datei
+      const r = await fetch("https://api.github.com/repos/" + t[3] + "/" + t[4] + "/releases/tags/" + t[7], { headers: { Accept: "application/vnd.github+json" } });
+      if (r.status === 403 || r.status === 429) throw new Meldung("GitHub lässt gerade keine Abfrage zu. Versuch es in ein paar Minuten nochmal.");
+      if (!r.ok) throw new Meldung("Die Datei ist auf GitHub nicht mehr da.");
+      const rel = await r.json();
+      const datei = (rel.assets || []).find(x => x.name === decodeURIComponent(t[8]));
+      if (!datei) throw new Meldung("Die Datei ist auf GitHub nicht mehr da.");
+      const dig = String(datei.digest || "").toLowerCase();
+      if (dig === "sha256:" + a.sha.toLowerCase() && datei.size === a.groesse) erg = { stand: "ok" };
+      else if (!dig) erg = { stand: "fehler", text: "GitHub nennt für diese Datei keine Prüfsumme. Lade sie lieber am PC." };
+      else erg = { stand: "falsch", text: "Die Datei auf GitHub passt nicht zur Unterschrift. Nicht laden!" };
+    } catch (e) {
+      erg = { stand: "fehler", text: e instanceof Meldung ? e.message : "GitHub ist gerade nicht erreichbar." };
+    }
+    erg.sha = a.sha;
+    appPruefung.set(a.id, erg);
+    if (s.sheet && s.sheet.art === "app" && s.sheet.a.id === a.id) zeichnen();
   }
 
   // ---------- Seiten ----------
@@ -509,8 +549,8 @@
         neu.length ? el("div", { class: "raster" }, neu.map(replayKarte)) : leer("Noch keine Replays", "Sobald jemand am PC hochlädt, erscheinen sie hier.")),
       el("section", { class: "abschnitt" }, el("div", { class: "kopf" }, el("h2", { class: "h2" }, "Meistgewünscht"), el("a", { href: "#/wuensche" }, "Alle")),
         top.length ? el("div", { class: "liste liste--2" }, top.map(wunschKarte)) : leer("Noch keine offenen Wünsche", null, el("a", { class: "ab-btn ab-btn--primary", href: "#/wuensche", style: { textDecoration: "none" } }, sym("plus"), "Wünschen"))),
-      s.apps.length || s.appBox ? el("section", { class: "abschnitt" }, el("h2", { class: "h2", style: { margin: 0 } }, "Apps am PC"),
-        el("p", { class: "hinweis-zeile" }, sym("pc"), "Installieren und aktualisieren geht am PC in der App-Box."),
+      s.apps.length || s.appBox ? el("section", { class: "abschnitt" }, el("h2", { class: "h2", style: { margin: 0 } }, "Apps"),
+        el("p", { class: "hinweis-zeile" }, sym("pc"), "Windows-Apps installierst du am PC in der App-Box. Mods mit „Auch fürs Handy“ kannst du hier laden: einfach antippen."),
         el("div", { class: "liste liste--2" }, s.appBox ? appZeile(s.appBox) : null, s.apps.map(appZeile))) : null
     ];
   }
@@ -582,7 +622,7 @@
         [["uploads", "Uploads"], ["erfuellt", "Erfüllt"], ["favoriten", "Favoriten"], ["downloads", "Downloads"]].map(([k, t]) => el("div", { class: "ab-stat" }, el("b", null, zahl(wert(id, k))), el("span", null, t)))));
     const inhalt = tab === "fav" ? favs : tab === "wuensche" ? meineW : meineR;
     return [
-      kopf(eigen ? "Dein Profil" : "Profil"),
+      eigen ? kopf("Dein Profil", el("a", { class: "ab-btn ab-btn--icon", href: "#/einstellungen", "aria-label": "Einstellungen", title: "Einstellungen" }, sym("gear"))) : kopf("Profil"),
       karte,
       el("div", { class: "ab-chips", role: "tablist" }, tabs.map(([k, t, n]) => el("button", { class: "ab-chip" + (tab === k ? " is-on" : ""), role: "tab", "aria-selected": tab === k ? "true" : "false",
         onclick: () => { s.pTab = k; zeichnen(); } }, t, el("span", { style: { marginLeft: "6px", opacity: ".7", fontFamily: "var(--font-mono)" } }, n)))),
@@ -646,7 +686,7 @@
   function sheetHuelle(sh) {
     const zu = () => { s.sheet = null; zeichnen(); };
     const inhalt = sh.art === "replay" ? sheetReplay(sh.r) : sh.art === "wunsch" ? sheetWunsch(sh.w) : sh.art === "neu" ? sheetNeu(sh)
-      : sh.art === "anleitung" ? sheetAnleitung(sh) : sh.art === "abmelden" ? sheetAbmelden() : null;
+      : sh.art === "anleitung" ? sheetAnleitung(sh) : sh.art === "abmelden" ? sheetAbmelden() : sh.art === "app" ? sheetApp(sh.a) : null;
     const hinter = el("div", { class: "sheet-hinter", onclick: ev => { if (ev.target === ev.currentTarget) zu(); } },
       el("div", { class: "ab-sheet", role: "dialog", "aria-modal": "true" }, inhalt));
     // Nach unten wischen schließt
@@ -678,6 +718,35 @@
         el("dt", null, "Prüfung"), el("dd", null, badge("Unterschrift geprüft", "verified", sym("shield", 12)))),
       el("div", { class: "ab-row" }, laden,
         el("button", { class: "ab-fav" + (fav ? " is-on" : ""), "aria-pressed": fav ? "true" : "false", "aria-label": fav ? "Favorit entfernen" : "Als Favorit merken", onclick: () => favorit(r) }, sym("star")))
+    ];
+  }
+
+  function sheetApp(a) {
+    const p = appPruefung.get(a.id) || { stand: "laeuft" };
+    const mb = a.groesse >= 1048576 ? (a.groesse / 1048576).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(a.groesse / 1024)) + " KB";
+    const pruefung = p.stand === "ok" ? badge("Geprüft", "verified", sym("shield", 12))
+      : p.stand === "laeuft" ? el("span", { class: "ab-muted" }, "Wird geprüft …")
+      : el("span", { style: { color: p.stand === "falsch" ? "var(--danger-text)" : "var(--warning-text, var(--danger-text))" } }, p.text);
+    const ikon = el("div", { class: "ab-diff", style: { borderRadius: "12px", overflow: "hidden", background: "var(--card-hover)" } });
+    if (a.icon && /^[A-Za-z0-9+/=]+$/.test(a.icon)) ikon.append(el("img", { src: "data:image/png;base64," + a.icon, alt: "", style: { width: "100%", height: "100%", objectFit: "cover", filter: "none" } }));
+    else ikon.append(el("b", null, a.name.slice(0, 1)));
+    const knopf = p.stand === "ok"
+      ? el("a", { class: "ab-btn ab-btn--primary", style: { flex: "1", textDecoration: "none" }, href: a.url, download: a.datei, rel: "noopener" }, sym("download"), "Herunterladen")
+      : el("button", { class: "ab-btn ab-btn--primary" + (p.stand === "laeuft" ? " is-loading" : ""), style: { flex: "1" }, disabled: true }, p.stand === "laeuft" ? null : sym("download"), p.stand === "laeuft" ? null : "Herunterladen");
+    const nochmal = p.stand === "fehler" ? el("button", { class: "ab-btn", onclick: () => { appPruefung.delete(a.id); zeichnen(); appPruefen(a); } }, sym("refresh"), "Nochmal") : null;
+    return [
+      sheetKopf(ikon, a.name + " " + a.version, "GD-Mod · von " + a.uploader),
+      el("dl", { class: "daten" },
+        a.neu ? [el("dt", null, "Neu"), el("dd", null, a.neu)] : null,
+        el("dt", null, "Datei"), el("dd", null, a.datei + " · " + mb),
+        el("dt", null, "Prüfung"), el("dd", null, pruefung)),
+      p.stand === "ok" ? el("p", { class: "hinweis-zeile" }, sym("shield"), "Die Datei auf GitHub passt zur Unterschrift von " + a.uploader + ".") : null,
+      el("div", { class: "ab-row" }, knopf, nochmal),
+      el("div", { class: "ab-label", style: { marginTop: "18px" } }, "So installierst du sie"),
+      el("dl", { class: "daten" },
+        el("dt", null, "Android"), el("dd", { style: { overflowWrap: "anywhere", minWidth: "0" } }, "Lege die Datei in den Ordner ", el("span", { class: "mono" }, "Android/media/com.geode.launcher/game/geode/mods"), " und starte Geometry Dash neu."),
+        el("dt", null, "iPhone"), el("dd", { style: { minWidth: "0" } },"Im Geode-Launcher: Einstellungen → About → „iOS Launcher“ 3 Sekunden halten → Web Server. Dort die Datei hochladen."),
+        el("dt", null, "PC"), el("dd", null, "Am einfachsten über die App-Box am PC, die installiert die Mod selbst."))
     ];
   }
 

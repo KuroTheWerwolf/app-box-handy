@@ -67,8 +67,8 @@ a { color: var(--primary-text); }
 @media (min-width: 960px) { .sheet-hinter { align-items: center; } .sheet-hinter .ab-sheet { border-radius: var(--radius-xl); border-bottom: 1px solid var(--line); } .sheet-hinter .ab-sheet::before { display: none; } }
 .sheet-titel { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .sheet-titel h2 { margin: 0; font: 600 22px/28px var(--font-display); }
-.daten { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 16px; font-size: 14px; }
-.daten dt { color: var(--muted); } .daten dd { margin: 0; }
+.daten { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 0 0 16px; font-size: 14px; }
+.daten dt { color: var(--muted); } .daten dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .daten .mono { font-family: var(--font-mono); }
 .form { display: grid; gap: 14px; }
 .form .ab-row { gap: 10px; }
