@@ -234,13 +234,15 @@
     if (!e || !await pruefen(e.pub, z.manifest, z.sig)) return null;
     if (m.art !== "app" || m.id !== z.id || m.von !== z.owner || !z.id.startsWith(z.owner + "/")) return null;
     if (!m.name || m.name.length > 30 || !/^\d{1,6}(\.\d{1,6}){0,3}$/.test(m.version || "")) return null;
-    if (!/^[0-9A-F]{64}$/.test(m.sha256 || "") || !(m.groesse > 0) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(exe|msi|geode)$/i.test(m.datei || "")) return null;
+    if (!/^[0-9A-F]{64}$/.test(m.sha256 || "") || !(m.groesse > 0) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(exe|msi|geode|apk)$/i.test(m.datei || "")) return null;
     const mod = /\.geode$/i.test(m.datei);
     if (mod !== !!m.mod) return null;
+    // Android-Apps (APK, ab App-Box 1.18) gibt es nur hier am Handy
+    const android = /\.apk$/i.test(m.datei);
     // Download-Adresse nur, wenn sie genau wie in der PC-App-Box aussieht (GitHub-Release)
     const url = /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/releases\/download\/[^\/?#]+\/[^\/?#]+$/.test(m.url || "") ? m.url : "";
-    return { id: z.id, owner: z.owner, name: m.name, version: m.version, neu: m.neu || "", datum: m.datum || "", icon: m.icon || "", farbe: m.farbe | 0, mod, uploader: e.name,
-      url, datei: m.datei, groesse: m.groesse, sha: m.sha256, handy: mod && HANDY_MODS.includes(m.mod) };
+    return { id: z.id, owner: z.owner, name: m.name, version: m.version, neu: m.neu || "", datum: m.datum || "", icon: m.icon || "", farbe: m.farbe | 0, mod, android, uploader: e.name,
+      url, datei: m.datei, groesse: m.groesse, sha: m.sha256, handy: android || (mod && HANDY_MODS.includes(m.mod)) };
   }
 
   async function replayLesen(z, v) {
@@ -489,15 +491,15 @@
     const ikon = el("div", { class: "ab-diff ab-diff--sm", style: { borderRadius: "10px", overflow: "hidden", background: "var(--card-hover)" } });
     if (a.icon && /^[A-Za-z0-9+/=]+$/.test(a.icon)) ikon.append(el("img", { src: "data:image/png;base64," + a.icon, alt: "", style: { width: "100%", height: "100%", objectFit: "cover", filter: "none" } }));
     else ikon.append(el("b", null, a.name.slice(0, 1)));
-    // GD-Mods lassen sich auch am Handy laden (die Mods enthalten Android und iPhone), Windows-Apps nur am PC
+    // GD-Mods lassen sich auch am Handy laden (die Mods enthalten Android und iPhone), Android-Apps nur hier, Windows-Apps nur am PC
     const laden = a.handy && a.url;
     const oeffnen = () => { s.sheet = { art: "app", a }; zeichnen(); appPruefen(a); };
     return el("div", { class: "ab-card ab-wish", style: { cursor: laden ? "pointer" : "default" }, role: laden ? "button" : null, tabindex: laden ? "0" : null,
       onclick: laden ? oeffnen : null, onkeydown: laden ? (ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); oeffnen(); } }) : null }, ikon,
       el("div", { class: "ab-wish__body" }, el("span", { class: "ab-wish__title" }, a.name + " " + a.version),
         el("div", { class: "ab-wish__sub" }, (a.neu ? a.neu + " · " : "") + "von " + a.uploader),
-        laden ? el("div", { class: "ab-wish__sub", style: { color: "var(--primary-text)" } }, sym("download", 12), " Auch fürs Handy") : null),
-      badge(a.mod ? "GD-Mod" : "Windows", a.mod ? "progress" : ""));
+        laden ? el("div", { class: "ab-wish__sub", style: { color: "var(--primary-text)" } }, sym("download", 12), a.android ? " Für Android" : " Auch fürs Handy") : null),
+      badge(a.android ? "Android" : a.mod ? "GD-Mod" : "Windows", a.android ? "verified" : a.mod ? "progress" : ""));
   }
 
   // Der Browser darf die Datei selbst nicht lesen (GitHub erlaubt das nicht). Er fragt GitHub nach der Prüfsumme der Datei
@@ -550,7 +552,7 @@
       el("section", { class: "abschnitt" }, el("div", { class: "kopf" }, el("h2", { class: "h2" }, "Meistgewünscht"), el("a", { href: "#/wuensche" }, "Alle")),
         top.length ? el("div", { class: "liste liste--2" }, top.map(wunschKarte)) : leer("Noch keine offenen Wünsche", null, el("a", { class: "ab-btn ab-btn--primary", href: "#/wuensche", style: { textDecoration: "none" } }, sym("plus"), "Wünschen"))),
       s.apps.length || s.appBox ? el("section", { class: "abschnitt" }, el("h2", { class: "h2", style: { margin: 0 } }, "Apps"),
-        el("p", { class: "hinweis-zeile" }, sym("pc"), "Windows-Apps installierst du am PC in der App-Box. Mods mit „Auch fürs Handy“ kannst du hier laden: einfach antippen."),
+        el("p", { class: "hinweis-zeile" }, sym("pc"), "Windows-Apps installierst du am PC in der App-Box. Android-Apps und Mods mit „Auch fürs Handy“ kannst du hier laden: einfach antippen."),
         el("div", { class: "liste liste--2" }, s.appBox ? appZeile(s.appBox) : null, s.apps.map(appZeile))) : null
     ];
   }
@@ -735,7 +737,7 @@
       : el("button", { class: "ab-btn ab-btn--primary" + (p.stand === "laeuft" ? " is-loading" : ""), style: { flex: "1" }, disabled: true }, p.stand === "laeuft" ? null : sym("download"), p.stand === "laeuft" ? null : "Herunterladen");
     const nochmal = p.stand === "fehler" ? el("button", { class: "ab-btn", onclick: () => { appPruefung.delete(a.id); zeichnen(); appPruefen(a); } }, sym("refresh"), "Nochmal") : null;
     return [
-      sheetKopf(ikon, a.name + " " + a.version, "GD-Mod · von " + a.uploader),
+      sheetKopf(ikon, a.name + " " + a.version, (a.android ? "Android-App" : "GD-Mod") + " · von " + a.uploader),
       el("dl", { class: "daten" },
         a.neu ? [el("dt", null, "Neu"), el("dd", null, a.neu)] : null,
         el("dt", null, "Datei"), el("dd", null, a.datei + " · " + mb),
@@ -743,6 +745,11 @@
       p.stand === "ok" ? el("p", { class: "hinweis-zeile" }, sym("shield"), "Die Datei auf GitHub passt zur Unterschrift von " + a.uploader + ".") : null,
       el("div", { class: "ab-row" }, knopf, nochmal),
       el("div", { class: "ab-label", style: { marginTop: "18px" } }, "So installierst du sie"),
+      a.android ? el("dl", { class: "daten" },
+        el("dt", null, "1."), el("dd", null, "Datei öffnen → „Installieren“. Beim ersten Mal fragt Android, ob dein Browser Apps installieren darf: „Unbekannte Apps erlauben“ einschalten."),
+        el("dt", null, "2."), el("dd", null, "Warnt Play Protect: „Weitere Details“ → „Trotzdem installieren“."),
+        el("dt", null, "3."), el("dd", null, "App öffnen und „Einmal einrichten“ folgen."),
+        el("dt", null, "iPhone"), el("dd", { style: { color: "var(--warning-text)" } }, "Gibt es nicht – Apple erlaubt keiner App, in anderen Apps zu tippen.")) :
       el("dl", { class: "daten" },
         el("dt", null, "Android"), el("dd", { style: { overflowWrap: "anywhere", minWidth: "0" } }, "Lege die Datei in den Ordner ", el("span", { class: "mono" }, "Android/media/com.geode.launcher/game/geode/mods"), " und starte Geometry Dash neu."),
         el("dt", null, "iPhone"), el("dd", { style: { minWidth: "0" } },"Im Geode-Launcher: Einstellungen → About → „iOS Launcher“ 3 Sekunden halten → Web Server. Dort die Datei hochladen."),
