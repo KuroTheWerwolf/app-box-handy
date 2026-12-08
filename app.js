@@ -227,6 +227,35 @@
   // Eine neue Handy-Mod hier eintragen, sonst bekommt sie am Handy keinen Download.
   const HANDY_MODS = ["kuro.appbox-gd", "kuro.werwolfs-replay"];
 
+  // Mods für mehrere GD-Versionen (ab App-Box 1.19): jede Datei ist ein eigener, unterschriebener Eintrag („Name · GD 2.2081“),
+  // hier eine Zeile. Am Handy sieht die Seite das GD nicht, darum wählt man die Geode-Version (die ist leichter zu finden).
+  const GD_STANDARD = "2.2091";
+  const GEODE = { "2.2091": 6, "2.2081": 5, "2.2074": 4 };
+  const grundname = n => n.replace(/\s*·\s*GD\s*\d+\.\d+$/, "").trim();
+  const gdNeuerZuerst = (x, y) => { const a = x.gd.split(".").map(Number), b = y.gd.split(".").map(Number); return (b[0] - a[0]) || (b[1] - a[1]); };
+  const gdName = gd => GEODE[gd] ? "Geode " + GEODE[gd] : "GD " + gd;
+  function zusammenfassen(apps) {
+    const gruppen = new Map(), aus = [];
+    for (const a of apps) {
+      if (!a.mod) { aus.push(a); continue; }
+      const k = a.owner + "|" + a.modId;
+      let g = gruppen.get(k);
+      if (!g) { g = []; gruppen.set(k, g); aus.push(g); }
+      g.push(a);
+    }
+    return aus.map(x => {
+      if (!Array.isArray(x)) return x;
+      x.sort(gdNeuerZuerst);
+      return { ...x[0], name: grundname(x[0].name), varianten: x };
+    });
+  }
+  // Gewählte Variante: die zur gemerkten Geode-Version, sonst die neueste
+  function gdWahl(a) {
+    if (!a.varianten) return a;
+    const g = Number(speicher("ab_geode")) || 0;
+    return a.varianten.find(v => GEODE[v.gd] === g) || a.varianten[0];
+  }
+
   async function appLesen(z, v) {
     let m;
     try { m = JSON.parse(z.manifest); } catch (e) { return null; }
@@ -237,12 +266,14 @@
     if (!/^[0-9A-F]{64}$/.test(m.sha256 || "") || !(m.groesse > 0) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(exe|msi|geode|apk)$/i.test(m.datei || "")) return null;
     const mod = /\.geode$/i.test(m.datei);
     if (mod !== !!m.mod) return null;
+    const gd = m.gd === undefined ? GD_STANDARD : String(m.gd);
+    if (m.gd !== undefined && (!mod || !/^\d{1,2}\.\d{1,6}$/.test(gd))) return null;
     // Android-Apps (APK, ab App-Box 1.18) gibt es nur hier am Handy
     const android = /\.apk$/i.test(m.datei);
     // Download-Adresse nur, wenn sie genau wie in der PC-App-Box aussieht (GitHub-Release)
     const url = /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/releases\/download\/[^\/?#]+\/[^\/?#]+$/.test(m.url || "") ? m.url : "";
     return { id: z.id, owner: z.owner, name: m.name, version: m.version, neu: m.neu || "", datum: m.datum || "", icon: m.icon || "", farbe: m.farbe | 0, mod, android, uploader: e.name,
-      url, datei: m.datei, groesse: m.groesse, sha: m.sha256, handy: android || (mod && HANDY_MODS.includes(m.mod)) };
+      url, datei: m.datei, groesse: m.groesse, sha: m.sha256, handy: android || (mod && HANDY_MODS.includes(m.mod)), modId: mod ? m.mod : "", gd };
   }
 
   async function replayLesen(z, v) {
@@ -294,7 +325,7 @@
     s.profile = pj.map(p => ({ id: p.id, username: p.username, name: p.name, role: p.role, farbe: p.farbe == null ? -1 : p.farbe, bild: p.bild || "", seit: p.created_at ? new Date(p.created_at) : null }));
     s.ich = s.profile.find(p => p.id === uid());
     s.appBox = box ? apps.find(a => a.id === box) || null : null;
-    s.apps = apps.filter(a => a.id !== box);
+    s.apps = zusammenfassen(apps.filter(a => a.id !== box));
     s.replays = (await Promise.all(rz.map(z => replayLesen(z, v)))).filter(Boolean);
     s.wuensche = wuensche;
     s.favoriten = new Set(fz.map(f => f.replay));
@@ -351,9 +382,16 @@
   function zeichnen(neueSeite) {
     const app = document.getElementById("app");
     const y = window.scrollY;
+    // Ist dasselbe Blatt schon offen (z. B. Geode-Auswahl umgeschaltet), nicht neu hereinfahren und die Stelle behalten
+    const altBlatt = app.querySelector(".ab-sheet"), blattY = altBlatt ? altBlatt.scrollTop : 0, gleich = altBlatt && s.sheet && s.sheet === s.altesBlatt;
+    s.altesBlatt = s.sheet;
     const inhalt = s.ansicht === "app" ? shell() : s.ansicht === "fehler" ? fehleransicht() : anmeldeansicht();
     app.replaceChildren(inhalt);
-    if (s.sheet) app.append(...[].concat(sheetHuelle(s.sheet)));
+    if (s.sheet) {
+      app.append(...[].concat(sheetHuelle(s.sheet)));
+      const h = app.querySelector(".sheet-hinter");
+      if (gleich && h) { h.classList.add("still"); h.querySelector(".ab-sheet").scrollTop = blattY; }
+    }
     if (neueSeite) { const m = app.querySelector(".inhalt"); if (m) m.classList.add("seite-rein"); }
     else window.scrollTo(0, y);
   }
@@ -493,12 +531,13 @@
     else ikon.append(el("b", null, a.name.slice(0, 1)));
     // GD-Mods lassen sich auch am Handy laden (die Mods enthalten Android und iPhone), Android-Apps nur hier, Windows-Apps nur am PC
     const laden = a.handy && a.url;
-    const oeffnen = () => { s.sheet = { art: "app", a }; zeichnen(); appPruefen(a); };
+    const oeffnen = () => { s.sheet = { art: "app", a }; s.geodeHilfe = false; zeichnen(); appPruefen(gdWahl(a)); };
+    const geode = a.varianten ? " · " + a.varianten.map(v => gdName(v.gd)).join(", ").replace(/, Geode (\d)/g, "/$1") : "";
     return el("div", { class: "ab-card ab-wish", style: { cursor: laden ? "pointer" : "default" }, role: laden ? "button" : null, tabindex: laden ? "0" : null,
       onclick: laden ? oeffnen : null, onkeydown: laden ? (ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); oeffnen(); } }) : null }, ikon,
       el("div", { class: "ab-wish__body" }, el("span", { class: "ab-wish__title" }, a.name + " " + a.version),
         el("div", { class: "ab-wish__sub" }, (a.neu ? a.neu + " · " : "") + "von " + a.uploader),
-        laden ? el("div", { class: "ab-wish__sub", style: { color: "var(--primary-text)" } }, sym("download", 12), a.android ? " Für Android" : " Auch fürs Handy") : null),
+        laden ? el("div", { class: "ab-wish__sub", style: { color: "var(--primary-text)" } }, sym("download", 12), a.android ? " Für Android" : " Auch fürs Handy" + geode) : null),
       badge(a.android ? "Android" : a.mod ? "GD-Mod" : "Windows", a.android ? "verified" : a.mod ? "progress" : ""));
   }
 
@@ -527,7 +566,7 @@
     }
     erg.sha = a.sha;
     appPruefung.set(a.id, erg);
-    if (s.sheet && s.sheet.art === "app" && s.sheet.a.id === a.id) zeichnen();
+    if (s.sheet && s.sheet.art === "app" && (s.sheet.a.varianten || [s.sheet.a]).some(x => x.id === a.id)) zeichnen();
   }
 
   // ---------- Seiten ----------
@@ -723,7 +762,26 @@
     ];
   }
 
+  function geodeWahl(a, v) {
+    if (!a.varianten) return null;
+    const mehrere = a.varianten.length > 1;
+    return el("div", { class: "geode-wahl" },
+      el("b", null, mehrere ? "Welche Geode-Version hast du?" : "Nur für " + gdName(v.gd) + " (GD " + v.gd + ")"),
+      mehrere ? el("div", { class: "seg", role: "radiogroup", "aria-label": "Geode-Version" }, a.varianten.map(x => el("button", {
+        class: x === v ? "is-on" : null, role: "radio", "aria-checked": x === v ? "true" : "false",
+        onclick: () => { speicher("ab_geode", String(GEODE[x.gd] || 0)); zeichnen(); appPruefen(x); }
+      }, el("b", null, gdName(x.gd)), el("span", null, "GD " + x.gd)))) : null,
+      el("button", { class: "linkknopf", "aria-expanded": s.geodeHilfe ? "true" : "false", onclick: () => { s.geodeHilfe = !s.geodeHilfe; zeichnen(); } },
+        mehrere ? "Weiß ich nicht" : "Welche habe ich?", s.geodeHilfe ? " ⌄" : " ›"),
+      s.geodeHilfe ? el("div", { class: "geode-hilfe" }, el("b", null, "So findest du es in 10 Sekunden"),
+        el("ol", null, el("li", null, "GD öffnen, im Hauptmenü auf den Geode-Knopf tippen."),
+          el("li", null, "Bei den installierten Mods steht ganz oben „Geode“ mit einer Nummer, z. B. ", el("b", null, "v5.11.2"), "."),
+          el("li", null, "Die erste Zahl zählt: ", el("b", null, "5"), " → „Geode 5“ wählen."))) : null);
+  }
+
   function sheetApp(a) {
+    const gruppe = a;
+    a = gdWahl(gruppe);
     const p = appPruefung.get(a.id) || { stand: "laeuft" };
     const mb = a.groesse >= 1048576 ? (a.groesse / 1048576).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(a.groesse / 1024)) + " KB";
     const pruefung = p.stand === "ok" ? badge("Geprüft", "verified", sym("shield", 12))
@@ -732,12 +790,14 @@
     const ikon = el("div", { class: "ab-diff", style: { borderRadius: "12px", overflow: "hidden", background: "var(--card-hover)" } });
     if (a.icon && /^[A-Za-z0-9+/=]+$/.test(a.icon)) ikon.append(el("img", { src: "data:image/png;base64," + a.icon, alt: "", style: { width: "100%", height: "100%", objectFit: "cover", filter: "none" } }));
     else ikon.append(el("b", null, a.name.slice(0, 1)));
+    const laden = gruppe.varianten && gruppe.varianten.length > 1 ? "Für " + gdName(a.gd) + " laden" : "Herunterladen";
     const knopf = p.stand === "ok"
-      ? el("a", { class: "ab-btn ab-btn--primary", style: { flex: "1", textDecoration: "none" }, href: a.url, download: a.datei, rel: "noopener" }, sym("download"), "Herunterladen")
-      : el("button", { class: "ab-btn ab-btn--primary" + (p.stand === "laeuft" ? " is-loading" : ""), style: { flex: "1" }, disabled: true }, p.stand === "laeuft" ? null : sym("download"), p.stand === "laeuft" ? null : "Herunterladen");
+      ? el("a", { class: "ab-btn ab-btn--primary", style: { flex: "1", textDecoration: "none" }, href: a.url, download: a.datei, rel: "noopener" }, sym("download"), laden)
+      : el("button", { class: "ab-btn ab-btn--primary" + (p.stand === "laeuft" ? " is-loading" : ""), style: { flex: "1" }, disabled: true }, p.stand === "laeuft" ? null : sym("download"), p.stand === "laeuft" ? null : laden);
     const nochmal = p.stand === "fehler" ? el("button", { class: "ab-btn", onclick: () => { appPruefung.delete(a.id); zeichnen(); appPruefen(a); } }, sym("refresh"), "Nochmal") : null;
     return [
-      sheetKopf(ikon, a.name + " " + a.version, (a.android ? "Android-App" : "GD-Mod") + " · von " + a.uploader),
+      sheetKopf(ikon, gruppe.name + " " + a.version, (a.android ? "Android-App" : "GD-Mod") + " · von " + a.uploader),
+      geodeWahl(gruppe, a),
       el("dl", { class: "daten" },
         a.neu ? [el("dt", null, "Neu"), el("dd", null, a.neu)] : null,
         el("dt", null, "Datei"), el("dd", null, a.datei + " · " + mb),
@@ -752,7 +812,8 @@
         el("dt", null, "iPhone"), el("dd", { style: { color: "var(--warning-text)" } }, "Gibt es nicht – Apple erlaubt keiner App, in anderen Apps zu tippen.")) :
       el("dl", { class: "daten" },
         el("dt", null, "Android"), el("dd", { style: { overflowWrap: "anywhere", minWidth: "0" } }, "Lege die Datei in den Ordner ", el("span", { class: "mono" }, "Android/media/com.geode.launcher/game/geode/mods"), " und starte Geometry Dash neu."),
-        el("dt", null, "iPhone"), el("dd", { style: { minWidth: "0" } },"Im Geode-Launcher: Einstellungen → About → „iOS Launcher“ 3 Sekunden halten → Web Server. Dort die Datei hochladen."),
+        el("dt", null, "iPhone"), a.gd !== GD_STANDARD ? el("dd", { style: { minWidth: "0", color: "var(--warning-text)" } }, "Fürs iPhone gibt es nur die Version für Geode 6.")
+          : el("dd", { style: { minWidth: "0" } },"Im Geode-Launcher: Einstellungen → About → „iOS Launcher“ 3 Sekunden halten → Web Server. Dort die Datei hochladen."),
         el("dt", null, "PC"), el("dd", null, "Am einfachsten über die App-Box am PC, die installiert die Mod selbst."))
     ];
   }

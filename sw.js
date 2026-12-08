@@ -1,6 +1,6 @@
 // Hält die App-Dateien für den schnellen Start bereit. Daten aus der Datenbank werden nie zwischengespeichert.
 // Bei jeder neuen Version STAND hochzählen, dann holen sich alle Handys die neuen Dateien.
-const STAND = "appbox-handy-7";
+const STAND = "appbox-handy-8";
 const DATEIEN = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
   "fonts/inter.woff2", "fonts/sora.woff2", "fonts/jetbrains-mono.woff2"];
 
